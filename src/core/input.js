@@ -9,15 +9,23 @@ export class Input {
     this.used = { move: false, jump: false };
     el.addEventListener('pointerdown', (e) => this.down(e));
     el.addEventListener('pointermove', (e) => this.move(e));
-    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, (e) => this.up(e, n));
+    // 指の追跡が開始できない場合も、別の要素で終わった操作を拾う。
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      addEventListener(n, e => {
+        const tap = n === 'pointerup' && e.composedPath().includes(el);
+        this.up(e, tap ? 'pointerup' : 'pointercancel');
+      }, true);
+    }
     addEventListener('keydown', (e) => {
       const k = KEYS[e.code];
       if (!this.enabled) return;
       if (k) { this.keys.add(k); this.used.move = true; e.preventDefault(); }
       if (e.code === 'Space') { if (!e.repeat) this.doJump(); e.preventDefault(); }
     });
-    addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) this.keys.delete(k); });
-    addEventListener('blur', () => this.reset());
+    addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) this.keys.delete(k); }, true);
+    const clear = () => this.reset();
+    for (const n of ['blur', 'pagehide', 'orientationchange']) addEventListener(n, clear);
+    window.screen?.orientation?.addEventListener?.('change', clear);
   }
   doJump() { this.jump = true; this.used.jump = true; }
   down(e) {
@@ -47,8 +55,12 @@ export class Input {
     if (e.pointerId !== this.id) return;
     const now = performance.now(), dragged = this.active;
     this.id = null; this.active = false; this.stick.classList.remove('on');
+    if (type !== 'pointerup') {
+      this.x = this.y = this.keepT = 0; this.lastT = -1e9;
+      return;
+    }
     if (dragged) { this.lastX = this.x; this.lastY = this.y; this.lastT = now; this.keepT = 0.05; }
-    if (type === 'pointerup' && !(dragged && e.pointerType === 'mouse') && now - this.t0 < 260 && this.far < 14) {
+    if (!(dragged && e.pointerType === 'mouse') && now - this.t0 < 260 && this.far < 14) {
       this.doJump();
       // 走っていた指を離してすぐタップしたら、同じ向きへ跳ぶ
       if (now - this.lastT < 480) { this.x = this.lastX; this.y = this.lastY; this.keepT = 0.42; }
